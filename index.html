@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Catch the Coin - Pro Edition</title>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background: #030712;
+            overflow: hidden;
+            touch-action: none;
+            font-family: Arial, sans-serif;
+            color: white;
+            text-align: center;
+        }
+        canvas {
+            display: block;
+            margin: 0 auto;
+            box-shadow: 0 0 25px rgba(0,0,0,0.8);
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        canvas.width = window.innerWidth > 400 ? 400 : window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        let gameState = 'MENU';
+
+        let score = 0;
+        let totalCoins = parseInt(localStorage.getItem('totalCoins')) || 0;
+        let coinLevel = parseInt(localStorage.getItem('coinLevel')) || 1;       
+        let missedLimit = parseInt(localStorage.getItem('missedLimit')) || 1;   
+        let missedCount = 0;
+        let targetScore = 400; 
+
+        // बैकग्राउंड तारे
+        let stars = [];
+        for (let i = 0; i < 45; i++) {
+            stars.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                radius: Math.random() * 2 + 1,
+                speed: Math.random() * 1 + 0.5
+            });
+        }
+
+        // टोकरी (Basket)
+        const basket = {
+            x: canvas.width / 2 - 45,
+            y: canvas.height - 90,
+            width: 90,
+            height: 24,
+            color: "#0ea5e9"
+        };
+
+        let coins = [];
+        let bomb = {
+            x: Math.random() * (canvas.width - 40) + 20,
+            y: -200,
+            radius: 16,
+            speed: 3.5
+        };
+
+        function initGameObjects() {
+            coins = [];
+            for (let i = 0; i < coinLevel; i++) {
+                coins.push({
+                    x: Math.random() * (canvas.width - 40) + 20,
+                    y: -Math.random() * 200 - 30,
+                    radius: 16,
+                    speed: 3 + Math.random() * 1.5
+                });
+            }
+            bomb.y = -250;
+            bomb.x = Math.random() * (canvas.width - 40) + 20;
+            missedCount = 0;
+        }
+
+        function moveBasket(clientX) {
+            let rect = canvas.getBoundingClientRect();
+            let touchX = clientX - rect.left;
+            basket.x = touchX - basket.width / 2;
+
+            if (basket.x < 0) basket.x = 0;
+            if (basket.x + basket.width > canvas.width) basket.x = canvas.width - basket.width;
+        }
+
+        window.addEventListener("mousemove", (e) => { if (gameState === 'PLAYING') moveBasket(e.clientX); });
+        window.addEventListener("touchmove", (e) => { if (gameState === 'PLAYING') moveBasket(e.touches[0].clientX); });
+
+        window.addEventListener("click", (e) => { handleClick(e.clientX, e.clientY); });
+        window.addEventListener("touchstart", (e) => {
+            let touch = e.touches[0];
+            handleClick(touch.clientX, touch.clientY);
+        });
+
+        function handleClick(clientX, clientY) {
+            let rect = canvas.getBoundingClientRect();
+            let x = clientX - rect.left;
+            let y = clientY - rect.top;
+
+            if (gameState === 'MENU') {
+                if (x >= canvas.width/2 - 100 && x <= canvas.width/2 + 100 && y >= canvas.height/2 - 30 && y <= canvas.height/2 + 20) {
+                    startGame();
+                }
+                if (x >= canvas.width/2 - 100 && x <= canvas.width/2 + 100 && y >= canvas.height/2 + 35 && y <= canvas.height/2 + 85) {
+                    gameState = 'SHOP';
+                }
+            } else if (gameState === 'SHOP') {
+                let coinCost = coinLevel * 30;
+                let lifeCost = missedLimit * 50;
+
+                // 1. कॉइन लेवल अपग्रेड बटन
+                if (coinLevel < 8 && totalCoins >= coinCost) {
+                    if (x >= canvas.width/2 - 120 && x <= canvas.width/2 + 120 && y >= canvas.height/2 - 80 && y <= canvas.height/2 - 35) {
+                        totalCoins -= coinCost;
+                        coinLevel++;
+                        localStorage.setItem('totalCoins', totalCoins);
+                        localStorage.setItem('coinLevel', coinLevel);
+                    }
+                }
+                // 2. मिस्ड लिमिट (लाइव्स) अपग्रेड बटन
+                if (missedLimit < 8 && totalCoins >= lifeCost) {
+                    if (x >= canvas.width/2 - 120 && x <= canvas.width/2 + 120 && y >= canvas.height/2 - 25 && y <= canvas.height/2 + 20) {
+                        totalCoins -= lifeCost;
+                        missedLimit++;
+                        localStorage.setItem('totalCoins', totalCoins);
+                        localStorage.setItem('missedLimit', missedLimit);
+                    }
+                }
+                // 3. ऐड देखकर फ्री सिक्के पाएं बटन
+                if (x >= canvas.width/2 - 120 && x <= canvas.width/2 + 120 && y >= canvas.height/2 + 30 && y <= canvas.height/2 + 75) {
+                    // यहाँ विज्ञापन लोड होने का模拟 (Simulation) है
+                    alert("🎁 विज्ञापन देखा गया! आपके वॉलेट में 50 सिक्के जोड़ दिए गए हैं।");
+                    totalCoins += 50;
+                    localStorage.setItem('totalCoins', totalCoins);
+                }
+                // वापस जाएं बटन
+                if (x >= canvas.width/2 - 80 && x <= canvas.width/2 + 80 && y >= canvas.height/2 + 90 && y <= canvas.height/2 + 135) {
+                    gameState = 'MENU';
+                }
+            } else if (gameState === 'GAMEOVER' || gameState === 'WIN') {
+                if (x >= canvas.width/2 - 100 && x <= canvas.width/2 + 100 && y >= canvas.height/2 + 10 && y <= canvas.height/2 + 60) {
+                    startGame();
+                }
+                if (x >= canvas.width/2 - 100 && x <= canvas.width/2 + 100 && y >= canvas.height/2 + 70 && y <= canvas.height/2 + 120) {
+                    gameState = 'MENU';
+                }
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            initGameObjects();
+            gameState = 'PLAYING';
+        }
+
+        function update() {
+            for (let star of stars) {
+                star.y += star.speed;
+                if (star.y > canvas.height) {
+                    star.y = 0;
+                    star.x = Math.random() * canvas.width;
+                }
+            }
+
+            if (gameState !== 'PLAYING') return;
+
+            if (score >= targetScore) {
+                gameState = 'WIN';
+                return;
+            }
+
+            bomb.y += bomb.speed;
+            if (bomb.y > canvas.height) {
+                bomb.y = -200 - Math.random() * 150;
+                bomb.x = Math.random() * (canvas.width - 40) + 20;
+            }
+
+            if (
+                bomb.y + bomb.radius >= basket.y &&
+                bomb.x >= basket.x &&
+                bomb.x <= basket.x + basket.width
+            ) {
+                gameState = 'GAMEOVER';
+            }
+
+            for (let coin of coins) {
+                coin.y += coin.speed;
+
+                if (
+                    coin.y + coin.radius >= basket.y &&
+                    coin.x >= basket.x &&
+                    coin.x <= basket.x + basket.width
+                ) {
+                    score += 1;
+                    totalCoins += 1;
+                    localStorage.setItem('totalCoins', totalCoins);
+                    
+                    coin.y = -30;
+                    coin.x = Math.random() * (canvas.width - 40) + 20;
+                    coin.speed += 0.03;
+                }
+
+                if (coin.y > canvas.height) {
+                    missedCount++;
+                    if (missedCount >= missedLimit) {
+                        gameState = 'GAMEOVER';
+                    } else {
+                        coin.y = -30;
+                        coin.x = Math.random() * (canvas.width - 40) + 20;
+                    }
+                }
+            }
+        }
+
+        function draw() {
+            let bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bgGrad.addColorStop(0, "#030712");
+            bgGrad.addColorStop(0.5, "#0f172a");
+            bgGrad.addColorStop(1, "#1e1b4b");
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.fillStyle = "rgba(255, 255, 255, 0.7)";
+            for (let star of stars) {
+                ctx.beginPath();
+                ctx.arc(star.x, star.y, star.radius, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            if (gameState === 'MENU') {
+                ctx.fillStyle = "#facc15";
+                ctx.font = "bold 30px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("💰 कैच द कॉइन 💰", canvas.width / 2, canvas.height / 2 - 90);
+
+                ctx.fillStyle = "#38bdf8";
+                ctx.font = "16px Arial";
+                ctx.fillText("कुल वॉलेट सिक्के: " + totalCoins, canvas.width / 2, canvas.height / 2 - 50);
+
+                ctx.fillStyle = "#16a34a";
+                ctx.fillRect(canvas.width/2 - 100, canvas.height/2 - 30, 200, 50);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 18px Arial";
+                ctx.fillText("🎮 खेल शुरू करें", canvas.width / 2, canvas.height / 2 + 2);
+
+                ctx.fillStyle = "#9333ea";
+                ctx.fillRect(canvas.width/2 - 100, canvas.height/2 + 35, 200, 50);
+                ctx.fillStyle = "white";
+                ctx.fillText("🛒 शॉप (अपग्रेड)", canvas.width / 2, canvas.height / 2 + 67);
+
+            } else if (gameState === 'SHOP') {
+                ctx.fillStyle = "#facc15";
+                ctx.font = "bold 24px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("🛒 अपग्रेड शॉप", canvas.width / 2, canvas.height / 2 - 120);
+
+                ctx.fillStyle = "#38bdf8";
+                ctx.font = "15px Arial";
+                ctx.fillText("वॉलेट: " + totalCoins + " सिक्के", canvas.width / 2, canvas.height / 2 - 90);
+
+                let coinCost = coinLevel * 30;
+                let lifeCost = missedLimit * 50;
+
+                // 1. कॉइन लेवल
+                ctx.fillStyle = coinLevel < 8 && totalCoins >= coinCost ? "#2563eb" : "#374151";
+                ctx.fillRect(canvas.width/2 - 120, canvas.height/2 - 80, 240, 40);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 13px Arial";
+                ctx.fillText(`कॉइंस लेवल (${coinLevel}/8) [मूल्य: ${coinCost}]`, canvas.width / 2, canvas.height / 2 - 55);
+
+                // 2. लाइव्स लिमिट
+                ctx.fillStyle = missedLimit < 8 && totalCoins >= lifeCost ? "#d97706" : "#374151";
+                ctx.fillRect(canvas.width/2 - 120, canvas.height/2 - 25, 240, 40);
+                ctx.fillStyle = "white";
+                ctx.fillText(`लाइव्स लिमिट (${missedLimit}/8) [मूल्य: ${lifeCost}]`, canvas.width / 2, canvas.height / 2 - 2);
+
+                // 3. ऐड देखकर फ्री सिक्के पाएं बटन
+                ctx.fillStyle = "#059669";
+                ctx.fillRect(canvas.width/2 - 120, canvas.height/2 + 30, 240, 40);
+                ctx.fillStyle = "white";
+                ctx.fillText("🎁 ऐड देखें (+50 फ्री सिक्के)", canvas.width / 2, canvas.height / 2 + 53);
+
+                // वापस बटन
+                ctx.fillStyle = "#dc2626";
+                ctx.fillRect(canvas.width/2 - 80, canvas.height/2 + 90, 160, 40);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 15px Arial";
+                ctx.fillText("🔙 वापस जाएं", canvas.width / 2, canvas.height / 2 + 114);
+
+            } else if (gameState === 'PLAYING') {
+                ctx.fillStyle = "#facc15";
+                ctx.font = "bold 18px Arial";
+                ctx.textAlign = "left";
+                ctx.fillText("स्कोर: " + score + "/" + targetScore, 15, 35);
+
+                ctx.fillStyle = "#f87171";
+                ctx.textAlign = "right";
+                ctx.fillText("लाइव्स छूट: " + missedCount + "/" + missedLimit, canvas.width - 15, 35);
+
+                ctx.fillStyle = basket.color;
+                ctx.beginPath();
+                ctx.roundRect(basket.x, basket.y, basket.width, basket.height, 10);
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#7dd3fc";
+                ctx.stroke();
+                ctx.closePath();
+
+                // बम ड्रा करें
+                ctx.beginPath();
+                ctx.arc(bomb.x, bomb.y, bomb.radius, 0, Math.PI * 2);
+                ctx.fillStyle = "#dc2626";
+                ctx.fill();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "#7f1d1d";
+                ctx.stroke();
+                ctx.closePath();
+                ctx.beginPath();
+                ctx.moveTo(bomb.x, bomb.y - bomb.radius);
+                ctx.lineTo(bomb.x + 5, bomb.y - bomb.radius - 8);
+                ctx.strokeStyle = "#fbbf24";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.closePath();
+
+                for (let coin of coins) {
+                    ctx.beginPath();
+                    ctx.arc(coin.x, coin.y, coin.radius, 0, Math.PI * 2);
+                    ctx.fillStyle = "#d97706";
+                    ctx.fill();
+                    ctx.closePath();
+
+                    ctx.beginPath();
+                    ctx.arc(coin.x, coin.y, coin.radius - 3, 0, Math.PI * 2);
+                    ctx.fillStyle = "#fbbf24";
+                    ctx.fill();
+                    ctx.closePath();
+
+                    ctx.beginPath();
+                    ctx.arc(coin.x - 4, coin.y - 4, 3, 0, Math.PI * 2);
+                    ctx.fillStyle = "#fef08a";
+                    ctx.fill();
+                    ctx.closePath();
+                }
+
+            } else if (gameState === 'GAMEOVER') {
+                ctx.fillStyle = "rgba(3, 7, 18, 0.9)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#f87171";
+                ctx.font = "bold 32px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("💥 गेम ओवर! 💥", canvas.width / 2, canvas.height / 2 - 40);
+
+                ctx.fillStyle = "#e2e8f0";
+                ctx.font = "18px Arial";
+                ctx.fillText("आपका स्कोर: " + score, canvas.width / 2, canvas.height / 2 - 5);
+
+                ctx.fillStyle = "#16a34a";
+                ctx.fillRect(canvas.width/2 - 100, canvas.height/2 + 10, 200, 50);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 16px Arial";
+                ctx.fillText("🔄 फिर से खेलें", canvas.width / 2, canvas.height / 2 + 42);
+
+                ctx.fillStyle = "#4b5563";
+                ctx.fillRect(canvas.width/2 - 100, canvas.height/2 + 70, 200, 50);
+                ctx.fillStyle = "white";
+                ctx.fillText("🏠 मुख्य मेनू", canvas.width / 2, canvas.height / 2 + 102);
+
+            } else if (gameState === 'WIN') {
+                ctx.fillStyle = "rgba(3, 7, 18, 0.9)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#facc15";
+                ctx.font = "bold 32px Arial";
+                ctx.textAlign = "center";
+                ctx.fillText("🏆 बधाई हो! आप जीत गए! 🏆", canvas.width / 2, canvas.height / 2 - 40);
+
+                ctx.fillStyle = "#e2e8f0";
+                ctx.font = "18px Arial";
+                ctx.fillText("शानदार स्कोर: " + score, canvas.width / 2, canvas.height / 2 - 5);
+
+                ctx.fillStyle = "#16a34a";
+                ctx.fillRect(canvas.width/2 - 100, canvas.height/2 + 10, 200, 50);
+                ctx.fillStyle = "white";
+                ctx.font = "bold 16px Arial";
+                ctx.fillText("🔄 दोबारा खेलें", canvas.width / 2, canvas.height / 2 + 42);
+
+                ctx.fillStyle = "#4b5563";
+                ctx.fillRect(canvas.width/2 - 100, canvas.height/2 + 70, 200, 50);
+                ctx.fillStyle = "white";
+                ctx.fillText("🏠 मुख्य मेनू", canvas.width / 2, canvas.height / 2 + 102);
+            }
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        loop();
+    </script>
+</body>
+</html>
